@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>APLIKASI PEMBELAJARAN AAL GROUP</title>
+  <style>
+    :root{--accent:#6C5CE7;--muted:#6b6b6b}
+    *{box-sizing:border-box}
+    body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;margin:0;background:linear-gradient(135deg,#f7f8ff,#eef2ff);min-height:100vh;color:#222}
+    .container{max-width:1100px;margin:24px auto;padding:18px}
+    .card{background:white;border-radius:14px;box-shadow:0 6px 18px rgba(20,20,60,0.08);padding:18px}
+    header{display:flex;gap:18px;align-items:center;margin-bottom:18px}
+    header h1{font-size:20px;margin:0}
+    .login{max-width:540px;margin:36px auto}
+    .field{margin-bottom:12px}
+    input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e6f0}
+    button{background:var(--accent);color:white;border:0;padding:10px 12px;border-radius:8px;cursor:pointer}
+    .muted{color:var(--muted);font-size:13px}
+    .grid{display:grid;grid-template-columns:250px 1fr;gap:18px;min-height:60vh}
+    .sidebar{background:linear-gradient(180deg,#fff,#fbfbff);padding:12px;border-radius:12px}
+    .navbtn{display:block;padding:10px;border-radius:8px;margin-bottom:8px;text-decoration:none;color:#333}
+    .navbtn.active{background:#eef;box-shadow:inset 0 1px 0 rgba(255,255,255,0.6)}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid #eee;text-align:left}
+    .profile-preview{width:72px;height:72px;border-radius:50%;object-fit:cover}
+    .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    .file-item{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:8px;background:#fafafa;margin-bottom:6px}
+    @media(max-width:800px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><rect width='48' height='48' rx='10' fill='%236C5CE7'/><text x='50%' y='54%' font-size='22' text-anchor='middle' fill='white' font-family='Arial'>AAL</text></svg>" style="width:56px;height:56px;border-radius:10px"/>
+      <div>
+        <h1>APLIKASI PEMBELAJARAN AAL GROUP</h1>
+        <div class="muted">Penugasan • Ulangan Harian • Penilaian otomatis</div>
+      </div>
+    </header>
+
+    <div id="app" class="card">
+      <div id="loginScreen" class="login">
+        <h2>Masuk</h2>
+        <div class="field"><label>Peran</label>
+          <select id="roleSelect"><option value="admin">Admin</option><option value="siswa">Siswa</option></select>
+        </div>
+        <div class="field"><label>Username</label><input id="username" autocomplete="username" /></div>
+        <div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password"/></div>
+        <div style="display:flex;gap:8px"><button id="loginBtn">Masuk</button><button id="demoBtn" style="background:#ccc;color:#111">Isi Demo DB</button></div>
+        <p class="muted">Hint admin: <b>admin</b> / <b>123</b></p>
+      </div>
+
+      <div id="mainApp" style="display:none">
+        <div class="grid">
+          <aside class="sidebar">
+            <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
+              <img id="profilePicSmall" src="" class="profile-preview" alt="profil"/>
+              <div>
+                <div id="userLabel">-</div>
+                <div class="muted small" id="userRole">-</div>
+              </div>
+            </div>
+            <nav>
+              <a href="#" class="navbtn active" data-view="dashboard">Dashboard</a>
+              <a href="#" class="navbtn" data-view="dbSiswa">Database Siswa</a>
+              <a href="#" class="navbtn" data-view="penugasan">Penugasan</a>
+              <a href="#" class="navbtn" data-view="pengecekan">Pengecekan & Penilaian</a>
+              <a href="#" class="navbtn" data-view="ulangan1">Ulangan Harian 1</a>
+              <a href="#" class="navbtn" data-view="ulangan2">Ulangan Harian 2</a>
+              <a href="#" class="navbtn" data-view="nilaiTotal">Nilai Total</a>
+              <a href="#" class="navbtn" data-view="logout">Keluar</a>
+            </nav>
+          </aside>
+
+          <main id="contentArea" style="padding:12px">
+          </main>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+const API_BASE = 'http://127.0.0.1:5000/api';
+let state = {user:null,role:null,profileUrl:'',students:[],tasks:[],submissions:[],quizzes:{ul1:[],ul2:[]}};
+
+const loginScreen = document.getElementById('loginScreen');
+const mainApp = document.getElementById('mainApp');
+const loginBtn = document.getElementById('loginBtn');
+const demoBtn = document.getElementById('demoBtn');
+const roleSelect = document.getElementById('roleSelect');
+const usernameEl = document.getElementById('username');
+const passwordEl = document.getElementById('password');
+const contentArea = document.getElementById('contentArea');
+const profilePicSmall = document.getElementById('profilePicSmall');
+const userLabel = document.getElementById('userLabel');
+const userRole = document.getElementById('userRole');
+
+document.querySelectorAll('.navbtn').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();document.querySelectorAll('.navbtn').forEach(x=>x.classList.remove('active'));a.classList.add('active');showView(a.dataset.view);}));
+
+loginBtn.addEventListener('click', async ()=>{
+  const role = roleSelect.value;
+  const username = usernameEl.value.trim();
+  const password = passwordEl.value.trim();
+  if(!username || !password){alert('Isi username & password');return}
+  const res = await fetch(API_BASE + '/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role,username,password})});
+  const j = await res.json();
+  if(res.ok){state.user=j.user;state.role=role;state.profileUrl=j.user.profile||''; afterLogin();}else{alert(j.error||'gagal login')}
+});
+
+demoBtn.addEventListener('click', async ()=>{
+  const r = await fetch(API_BASE + '/seed',{method:'POST'});
+  if(r.ok) alert('Demo DB telah ditambahkan — refresh dan login admin'); else alert('gagal seed');
+});
+
+function afterLogin(){
+  loginScreen.style.display='none';
+  mainApp.style.display='block';
+  profilePicSmall.src = state.profileUrl || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="100%" height="100%" fill="%23eee"/></svg>';
+  userLabel.textContent = state.user.name || state.user.username;
+  userRole.textContent = state.role === 'admin' ? 'Admin' : 'Siswa';
+  loadAll();
+  showView('dashboard');
+}
+
+async function loadAll(){
+  const [sRes,tRes,subRes,qRes] = await Promise.all([
+    fetch(API_BASE + '/students'),
+    fetch(API_BASE + '/tasks'),
+    fetch(API_BASE + '/submissions'),
+    fetch(API_BASE + '/quizzes')
+  ]);
+  state.students = (await sRes.json()).students || [];
+  state.tasks = (await tRes.json()).tasks || [];
+  state.submissions = (await subRes.json()).submissions || [];
+  const q = await qRes.json(); state.quizzes = q.quizzes || {ul1:[],ul2:[]};
+}
+
+function showView(view){
+  if(view==='logout'){ location.reload(); return }
+  if(view==='dashboard') return renderDashboard();
+  if(view==='dbSiswa') return renderDbSiswa();
+  if(view==='penugasan') return renderPenugasan();
+  if(view==='pengecekan') return renderPengecekan();
+  if(view==='ulangan1') return renderUlangan('ul1');
+  if(view==='ulangan2') return renderUlangan('ul2');
+  if(view==='nilaiTotal') return renderNilaiTotal();
+}
+
+async function renderDashboard(){
+  await loadAll();
+  contentArea.innerHTML = `<div class="topbar"><h2>Dashboard</h2><div><button id='refreshBtn'>Muat Ulang</button></div></div>
+  <div class='grid' style='grid-template-columns:1fr 1fr;gap:12px'>
+    <div class='card'><h3>Statistik</h3><p>Jumlah siswa: ${state.students.length}</p><p>Jumlah tugas: ${state.tasks.length}</p><p>Jumlah pengiriman: ${state.submissions.length}</p></div>
+    <div class='card'><h3>Profil</h3><div style='display:flex;gap:12px;align-items:center'><img src='${state.profileUrl||""}' class='profile-preview'/><div><div><b>${state.user.name||state.user.username}</b></div><div class='muted small'>${state.user.email||"-"}</div></div></div></div>
+  </div>`;
+  document.getElementById('refreshBtn').addEventListener('click',()=>loadAll().then(renderDashboard));
+}
+
+async function renderDbSiswa(){
+  await loadAll();
+  contentArea.innerHTML = `<h2>Database Siswa</h2>
+  <div style='display:flex;gap:12px;margin-bottom:12px'>
+    <div style='flex:1'><input id='s_name' placeholder='Nama'/></div>
+    <div style='width:160px'><input id='s_username' placeholder='Username'/></div>
+    <div style='width:120px'><input id='s_kelas' placeholder='Kelas'/></div>
+    <div style='width:140px'><input id='s_password' placeholder='Password' value='123'/></div>
+    <div><button id='addS'>Tambah</button></div>
+  </div>
+  <div class='card'><table><thead><tr><th>Nama</th><th>Username</th><th>Kelas</th><th>Aksi</th></tr></thead><tbody id='studentsTable'></tbody></table></div>`;
+  const tbody = document.getElementById('studentsTable'); tbody.innerHTML='';
+  state.students.forEach(s=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${s.name}</td><td>${s.username}</td><td>${s.kelas}</td><td class='row-actions'><button data-id='${s.id}' class='delS'>Hapus</button></td>`;tbody.appendChild(tr)});
+  document.getElementById('addS').addEventListener('click',async ()=>{
+    const name=document.getElementById('s_name').value, username=document.getElementById('s_username').value, kelas=document.getElementById('s_kelas').value, password=document.getElementById('s_password').value;
+    if(!name||!username) return alert('isi nama & username');
+    const r=await fetch(API_BASE + '/students',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,username,kelas,password})});
+    if(r.ok) { await loadAll(); renderDbSiswa(); } else alert('gagal simpan');
+  });
+  document.querySelectorAll('.delS').forEach(b=>b.addEventListener('click',async ()=>{if(confirm('Hapus?')){await fetch(API_BASE + '/students/'+b.dataset.id,{method:'DELETE'});await loadAll();renderDbSiswa();}}));
+}
+
+async function renderPenugasan(){
+  await loadAll();
+  contentArea.innerHTML=`<h2>Penugasan (max 10)</h2>
+    <div style='display:flex;gap:8px;margin-bottom:12px'><input id='task_title' placeholder='Nama Penugasan' /><button id='addTask'>Simpan</button></div>
+    <div id='tasksList' class='card'></div>`;
+  document.getElementById('addTask').addEventListener('click',async ()=>{ const title=document.getElementById('task_title').value.trim(); if(!title) return alert('isi nama tugas'); const r=await fetch(API_BASE + '/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title})}); if(r.ok){await loadAll();renderPenugasan()}else alert('gagal'); });
+  const list = document.getElementById('tasksList'); list.innerHTML=''; state.tasks.forEach(t=>{ const div=document.createElement('div'); div.className='file-item'; div.innerHTML=`<div>${t.title}</div><div><button data-id='${t.id}' class='delT'>Hapus</button></div>`; list.appendChild(div); });
+  document.querySelectorAll('.delT').forEach(b=>b.addEventListener('click',async ()=>{if(confirm('Hapus?')){await fetch(API_BASE + '/tasks/'+b.dataset.id,{method:'DELETE'});await loadAll();renderPenugasan();}}));
+}
+
+async function renderPengecekan(){
+  await loadAll();
+  contentArea.innerHTML=`<h2>Pengecekan & Penilaian</h2><div id='subList' class='card'></div>`;
+  const subList = document.getElementById('subList'); subList.innerHTML=''; state.submissions.forEach(s=>{
+    const div=document.createElement('div'); div.className='file-item'; div.innerHTML=`<div><b>${s.student_name}</b> — ${s.kelas} — ${s.task_title}</div>
+      <div><input type='number' min='0' max='100' value='${s.score||""}' id='score_${s.id}' style='width:90px;margin-right:8px' /> <button data-id='${s.id}' class='saveScore'>Simpan</button> <a href='${s.file_url}' target='_blank'>Lihat</a></div>`;
+    subList.appendChild(div);
+  });
+  document.querySelectorAll('.saveScore').forEach(b=>b.addEventListener('click',async ()=>{ const id=b.dataset.id; const val=document.getElementById('score_'+id).value; await fetch(API_BASE + '/submissions/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({score:val})}); await loadAll(); renderPengecekan(); }));
+}
+
+async function renderUlangan(kind){
+  await loadAll();
+  const title = kind==='ul1' ? 'Ulangan Harian 1' : 'Ulangan Harian 2';
+  const questions = state.quizzes[kind] || [];
+  contentArea.innerHTML = `<h2>${title}</h2>
+    <div style='margin-bottom:12px'><button id='addQ'>Tambah Soal</button> <button id='saveQs'>Simpan Semua</button> <button id='clearQ'>Hapus Semua</button></div>
+    <div id='qsList' class='card'></div>`;
+  const qsList = document.getElementById('qsList'); qsList.innerHTML='';
+  questions.forEach((q,i)=>{
+    const row=document.createElement('div'); row.style.padding='8px'; row.style.borderBottom='1px solid #f0f0f0'; row.innerHTML = `<div><b>Soal ${i+1}</b></div>
+    <div style='margin-top:6px'><input data-i='${i}' class='q_text' placeholder='Teks soal / URL gambar (optional)' value='${q.q||""}'/></div>
+    <div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px'>
+      <input data-i='${i}' class='opt_a' placeholder='Pilihan A' value='${q.a||""}' />
+      <input data-i='${i}' class='opt_b' placeholder='Pilihan B' value='${q.b||""}' />
+      <input data-i='${i}' class='opt_c' placeholder='Pilihan C' value='${q.c||""}' />
+      <input data-i='${i}' class='opt_d' placeholder='Pilihan D' value='${q.d||""}' />
+      <input data-i='${i}' class='opt_e' placeholder='Pilihan E' value='${q.e||""}' />
+    </div>
+    <div style='margin-top:6px'>Jawaban benar: <input data-i='${i}' class='ans' value='${q.ans||""}' style='width:60px'/> Skor: <input data-i='${i}' class='score' value='${q.score||1}' style='width:80px'/></div>
+    <div style='margin-top:6px'><button class='delQ' data-i='${i}'>Hapus Soal</button></div>`;
+    qsList.appendChild(row);
+  });
+
+  document.getElementById('addQ').addEventListener('click',()=>{ state.quizzes[kind].push({q:'',a:'',b:'',c:'',d:'',e:'',ans:'',score:1}); renderUlangan(kind); });
+  document.getElementById('clearQ').addEventListener('click',async ()=>{ if(confirm('Hapus semua soal?')){ await fetch(API_BASE + '/quizzes/'+kind,{method:'DELETE'}); await loadAll(); renderUlangan(kind);} });
+  document.getElementById('saveQs').addEventListener('click',async ()=>{
+    const qs = qsList.children;
+    const newQs = [];
+    for(let i=0;i<qs.length;i++){
+      const el = qs[i];
+      const qText = el.querySelector('.q_text').value;
+      const a = el.querySelector('.opt_a').value;
+      const b = el.querySelector('.opt_b').value;
+      const c = el.querySelector('.opt_c').value;
+      const d = el.querySelector('.opt_d').value;
+      const e = el.querySelector('.opt_e').value;
+      const ans = el.querySelector('.ans').value;
+      const score = parseFloat(el.querySelector('.score').value)||1;
+      newQs.push({q:qText,a,b,c,d,e,ans,score});
+    }
+    const r = await fetch(API_BASE + '/quizzes/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({questions:newQs})});
+    if(r.ok){ await loadAll(); alert('Soal tersimpan'); renderUlangan(kind);} else alert('gagal simpan');
+  });
+  qsList.querySelectorAll('.delQ').forEach(b=>b.addEventListener('click',async ()=>{ const i=parseInt(b.dataset.i); state.quizzes[kind].splice(i,1); await fetch(API_BASE + '/quizzes/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({questions:state.quizzes[kind]})}); await loadAll(); renderUlangan(kind); }));
+}
+
+async function renderNilaiTotal(){
+  await loadAll();
+  const resp = await fetch(API_BASE + '/grades'); const j = await resp.json();
+  const table = `<h2>Nilai Total</h2><div class='card'><table><thead><tr><th>Nama</th><th>Kelas</th><th>Nilai Penugasan</th><th>Ulangan 1</th><th>Ulangan 2</th><th>Total Rata-Rata</th><th>Aksi</th></tr></thead><tbody>${j.grades.map(g=>`<tr><td>${g.name}</td><td>${g.kelas}</td><td>${g.tugas.toFixed(2)}</td><td>${g.ul1.toFixed(2)}</td><td>${g.ul2.toFixed(2)}</td><td>${g.total.toFixed(2)}</td><td><button data-id='${g.id}' class='dl'>Unduh</button></td></tr>`).join('')}</tbody></table></div>`;
+  contentArea.innerHTML = table;
+  document.querySelectorAll('.dl').forEach(b=>b.addEventListener('click',()=>{ alert('Fitur unduh: buka endpoint API /api/grades/download untuk file CSV (server)'); }));
+}
+
+async function renderStudentDashboard(){
+  await loadAll();
+  contentArea.innerHTML = `<h2>Dashboard Siswa</h2>
+    <div style='display:flex;gap:12px'>
+      <div class='card' style='flex:1'><h3>Profil</h3>
+        <div><label>Ubah Foto Profil</label><input id='pfile' type='file' accept='image/*'/><button id='saveProfile'>Simpan</button></div>
+      </div>
+      <div class='card' style='flex:1'><h3>Penugasan Terkirim</h3><div id='mySub'></div></div>
+    </div>
+    <div style='margin-top:12px' class='card'><h3>Penugasan (kirim file)</h3>
+      <div style='display:flex;gap:8px;align-items:center'><select id='taskSelect'>${state.tasks.map(t=>`<option value='${t.id}'>${t.title}</option>`).join('')}</select>
+      <input type='file' id='taskFile' />
+      <button id='sendTask'>Kirim</button></div>
+    </div>`;
+  document.getElementById('saveProfile').addEventListener('click',async ()=>{
+    const file = document.getElementById('pfile').files[0]; if(!file) return alert('pilih file'); const fd=new FormData(); fd.append('file',file); fd.append('student_id',state.user.id);
+    const r=await fetch(API_BASE + '/upload_profile',{method:'POST',body:fd}); if(r.ok){await loadAll(); alert('tersimpan'); profilePicSmall.src = (await r.json()).url;}
+  });
+  document.getElementById('sendTask').addEventListener('click',async ()=>{
+    const file=document.getElementById('taskFile').files[0]; const taskId=document.getElementById('taskSelect').value; if(!file) return alert('pilih file'); const fd=new FormData(); fd.append('file',file); fd.append('student_id',state.user.id); fd.append('task_id',taskId);
+    const r = await fetch(API_BASE + '/submit',{method:'POST',body:fd}); if(r.ok){await loadAll(); alert('berhasil kirim'); renderStudentDashboard();} else alert('gagal');
+  });
+  const mySub = document.getElementById('mySub'); mySub.innerHTML = state.submissions.filter(s=>s.student_id===state.user.id).map(s=>`<div class='file-item'>${s.task_title} — <a href='${s.file_url}' target='_blank'>lihat</a> — skor: ${s.score||"-"}</div>`).join('');
+}
+
+async function loadAllAndShow(){ await loadAll(); if(state.role==='siswa'){
+  document.querySelectorAll('.navbtn').forEach(a=>a.style.display='none');
+  const sidebar = document.querySelector('.sidebar'); sidebar.innerHTML = `<div style='display:flex;gap:10px;align-items:center;margin-bottom:10px'><img src='${state.profileUrl||""}' class='profile-preview'/><div><div>${state.user.name||state.user.username}</div><div class='muted small'>Siswa</div></div></div>
+  <nav><a href='#' data-view='s_dashboard' class='navbtn active'>Dashboard</a><a href='#' data-view='s_penugasan' class='navbtn'>Penugasan</a><a href='#' data-view='s_ul1' class='navbtn'>Ulangan 1</a><a href='#' data-view='s_ul2' class='navbtn'>Ulangan 2</a><a href='#' data-view='s_check' class='navbtn'>Pengecekan Tugas</a><a href='#' data-view='logout' class='navbtn'>Keluar</a></nav>`;
+  document.querySelectorAll('.navbtn').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();document.querySelectorAll('.navbtn').forEach(x=>x.classList.remove('active'));a.classList.add('active'); const v=a.dataset.view; if(v==='s_dashboard') renderStudentDashboard(); if(v==='s_penugasan') renderStudentDashboard(); if(v==='s_ul1') renderTakeQuiz('ul1'); if(v==='s_ul2') renderTakeQuiz('ul2'); if(v==='s_check') renderPengecekan(); if(v==='logout') location.reload();}));
+  renderStudentDashboard(); }
+}
+
+async function renderTakeQuiz(kind){ await loadAll(); const qset = state.quizzes[kind]||[]; contentArea.innerHTML = `<h2>Ulangan ${kind==='ul1'?'1':'2'}</h2><form id='quizForm' class='card'></form><div style='margin-top:12px'><button id='submitQuiz'>Simpan</button></div>`; const f=document.getElementById('quizForm'); qset.forEach((q,i)=>{ const div=document.createElement('div'); div.style.marginBottom='10px'; div.innerHTML=`<div><b>Soal ${i+1}</b></div><div>${q.q? ('<div>'+q.q+'</div>') : ''}</div><div style='margin-top:6px'>
+    <label><input type='radio' name='q${i}' value='A'/> ${q.a}</label><br>
+    <label><input type='radio' name='q${i}' value='B'/> ${q.b}</label><br>
+    <label><input type='radio' name='q${i}' value='C'/> ${q.c}</label><br>
+    <label><input type='radio' name='q${i}' value='D'/> ${q.d}</label><br>
+    <label><input type='radio' name='q${i}' value='E'/> ${q.e}</label>
+    </div>`; f.appendChild(div);
+  });
+  document.getElementById('submitQuiz').addEventListener('click',async ()=>{
+    const answers = {};
+    qset.forEach((q,i)=>{ const v = (document.querySelector(`input[name='q${i}']:checked`)||{}).value || ''; answers[i]=v; });
+    const r = await fetch(API_BASE + '/submit_quiz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({student_id:state.user.id,kind,answers})}); if(r.ok){ alert('Jawaban tersimpan & otomatis dikoreksi'); await loadAll(); renderStudentDashboard(); } else alert('gagal');
+  });
+}
+
+(async ()=>{})();
+</script>
+</body>
+</html>
